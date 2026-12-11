@@ -11,6 +11,14 @@ from sk_assistant.ingest import build_chunks_from_dir
 app = typer.Typer(help="Secure Knowledge Assistant CLI")
 
 
+@app.command()
+def version() -> None:
+    """Print package version."""
+    from sk_assistant import __version__
+
+    typer.echo(__version__)
+
+
 @app.command("build-index")
 def build_index(
     docs_dir: Path | None = typer.Option(None, help="Corpus directory"),
