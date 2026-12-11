@@ -1,0 +1,15 @@
+# Copy to keys.yaml and replace placeholders with opaque secrets (never commit keys.yaml).
+# Team is resolved from the key only — never from the user's question.
+
+keys:
+  hr_key_replace_me:
+    team: hr
+  finance_key_replace_me:
+    team: finance
+  general_key_replace_me:
+    team: general
+
+revoked: []
+# Example revoked entry (hash or raw key string — prefer opaque random strings):
+# revoked:
+#   - old_finance_key_revoked

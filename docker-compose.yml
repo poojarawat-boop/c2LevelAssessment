@@ -1,0 +1,29 @@
+# Phase 0 stub — services expanded in phase 5.
+services:
+  assistant:
+    build: .
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    env_file:
+      - .env
+    volumes:
+      - ${KNOWLEDGE_DOCS_DIR:-./document/sample_docs}:/corpus:ro
+      - ./data/index:/app/data/index
+      - ./keys.yaml:/app/keys.yaml:ro
+    environment:
+      KNOWLEDGE_DOCS_DIR: /corpus
+      INDEX_DIR: /app/data/index
+      KEYS_YAML_PATH: /app/keys.yaml
+    depends_on:
+      ollama:
+        condition: service_started
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+volumes:
+  ollama_data:
