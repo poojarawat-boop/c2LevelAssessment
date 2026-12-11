@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from sk_assistant.acl import caller_may_access_doc
+from sk_assistant.chunking import slugify
 from sk_assistant.index_store import ChunkIndex
 from sk_assistant.messages import NOT_FOUND_MESSAGE
 from sk_assistant.models import DocumentMeta, SectionChunk
@@ -64,14 +65,14 @@ class RetrievalService:
         """Return section text or uniform not-found (no existence leak)."""
         self._ensure_loaded()
         assert self._chunks is not None
-        normalized_slug = section_slug.strip().lower()
+        target_slug = slugify(section_slug)
 
         for chunk in self._chunks:
             if chunk.doc_id != doc_id:
                 continue
             if not caller_may_access_doc(caller_team, chunk.team):
                 continue
-            if chunk.section_slug == normalized_slug or chunk.section_slug == section_slug:
+            if chunk.section_slug == target_slug:
                 return chunk.text
         return NOT_FOUND_MESSAGE
 
