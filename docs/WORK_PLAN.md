@@ -1,6 +1,6 @@
 # Secure Knowledge Assistant — Work Plan
 
-**Status:** Phase 0 complete — awaiting continue for Phase 1  
+**Status:** Phases 0–7 implemented — run eval against local QA path  
 **Submit date (brief):** 10 Dec 2026  
 **Last updated:** 2026-12-11
 
@@ -277,13 +277,13 @@ If LLM-as-judge used for fuzzy answers, document model and include ≥3 samples 
 | Phase | Status | Tag | Notes |
 |-------|--------|-----|-------|
 | 0 | Complete | `phase-0-complete` | Skeleton, config, keys, audit, pytest |
-| 1 | Not started | | |
-| 2 | Not started | | |
-| 3 | Not started | | |
-| 4 | Not started | | |
-| 5 | Not started | | |
-| 6 | Not started | | |
-| 7 | Not started | | |
+| 1 | Complete | `phase-1-complete` | Ingest, chunking, index store, CLI |
+| 2 | Complete | `phase-2-complete` | Retrieval, ACL, rerank/keyword fallback |
+| 3 | Complete | `phase-3-complete` | LangGraph agent, POST /ask |
+| 4 | Complete | `phase-4-complete` | Auth, audit, security tests |
+| 5 | Complete | `phase-5-complete` | MCP, Docker Compose |
+| 6 | Complete | `phase-6-complete` | eval_qa.py + report template |
+| 7 | Complete | `phase-7-complete` | README, architecture, demo script |
 
 ---
 

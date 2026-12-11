@@ -2,58 +2,114 @@
 
 Workplace policy Q&A with **server-side access control**, citations, and refusals. C2 Level assessment implementation.
 
-## Status
+## Features
 
-See [docs/WORK_PLAN.md](docs/WORK_PLAN.md) for phased delivery. Phase 0 provides configuration, API key registry, and audit logging primitives.
+- Section-based Markdown ingestion with team/version metadata and superseded-doc filtering
+- Local embeddings + rerank (`[ml]` extra) with keyword fallback for dev/tests
+- ACL enforced in retrieval **before** the LLM sees text
+- LangGraph agent: retrieve → check → one rewrite → cited answer or `I don't know`
+- HTTP API (`POST /ask`, tool routes) and MCP (`search_knowledge`, `get_document_section`, `list_sources`)
+- Docker Compose with Ollama sidecar
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
 ## Requirements
 
 - Python 3.11+
-- Local corpus directory (not committed — see `.gitignore`)
-- Copy `keys.yaml.example` → `keys.yaml` and `.env.example` → `.env`
+- [Ollama](https://ollama.com/) for local generation
+- Corpus directory on disk (not committed — see `.gitignore`)
+- `keys.yaml` + `.env` from examples
 
-## Quick start (development)
+## Quick start
 
 ```bash
-# If python3 -m venv fails, use: curl -LsSf https://astral.sh/uv/install.sh | sh && uv venv .venv
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-# Or: uv pip install -e ".[dev]"
+curl -LsSf https://astral.sh/uv/install.sh | sh   # optional, if venv/pip unavailable
+uv venv .venv && source .venv/bin/activate
+
+# Core + tests (fast). Add embeddings/Chroma when indexing:
+uv pip install -e ".[dev]"
+uv pip install -e ".[ml]"    # chromadb + sentence-transformers (large download)
+
 cp keys.yaml.example keys.yaml
 cp .env.example .env
-# Edit .env: KNOWLEDGE_DOCS_DIR to your local sample_docs path
+# Edit .env: KNOWLEDGE_DOCS_DIR → your local sample_docs path
+# Edit keys.yaml: replace placeholder keys
 
-pytest
+ska build-index --docs-dir "$KNOWLEDGE_DOCS_DIR" --index-dir ./data/index
+ska-api    # http://127.0.0.1:8000
 ```
+
+### Example request
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/ask \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_GENERAL_KEY" \
+  -d '{"question":"What are the office hours?"}'
+```
+
+### MCP (Claude Desktop)
+
+```json
+{
+  "mcpServers": {
+    "secure-knowledge-assistant": {
+      "command": "/path/to/.venv/bin/ska-mcp",
+      "env": {
+        "KEYS_YAML_PATH": "/path/to/keys.yaml",
+        "INDEX_DIR": "/path/to/data/index",
+        "KNOWLEDGE_DOCS_DIR": "/path/to/sample_docs"
+      }
+    }
+  }
+}
+```
+
+Each tool takes `api_key` as its first argument.
 
 ## Configuration
 
 | Variable | Purpose |
 |----------|---------|
 | `KNOWLEDGE_DOCS_DIR` | Markdown corpus root |
-| `INDEX_DIR` | Vector index output (gitignored) |
-| `KEYS_YAML_PATH` | API key → team mapping |
+| `INDEX_DIR` | Index output (chunks + Chroma) |
+| `KEYS_YAML_PATH` | API key → team mapping + revoked list |
 | `AUDIT_LOG_PATH` | JSONL audit log |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | Local LLM |
 | `EMBEDDING_MODEL` / `RERANK_MODEL` | Local retrieval models |
 | `CHUNK_LEVEL` | `##` or `###` (Part G experiment) |
-| `EVAL_QA_PATH` | Local eval answer key (never indexed) |
 
-## Security notes
-
-- Team is derived **only** from the API key, never from the user message.
-- Refusal text is exactly: `I don't know`.
-- Do not commit `.env`, `keys.yaml`, `document/`, indexes, or evaluation output.
-
-## Docker (stub)
+## Docker
 
 ```bash
 docker compose build
+docker compose up
 ```
 
-Full `docker compose up` flow is completed in Phase 5.
+Mounts local corpus and `keys.yaml`; runs index build then API on port 8000.
 
-## License
+## Evaluation (local only)
 
-Assessment project — see your course/org guidelines.
+Do **not** index `test_questions_all.md`.
+
+```bash
+ska-api &   # separate terminal
+python scripts/eval_qa.py --qa-path "$EVAL_QA_PATH"
+```
+
+Fill [docs/EVALUATION_REPORT.template.md](docs/EVALUATION_REPORT.template.md) after a full run. Demo outline: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+## Security notes
+
+- Team comes **only** from the API key.
+- Refusal text is exactly: `I don't know`.
+- Restricted documents return the same not-found message as missing IDs.
+- Never commit `.env`, `keys.yaml`, `document/`, indexes, or eval output.
+
+## Tests
+
+```bash
+pytest
+```
+
+Heavy model tests are optional: `pytest -m "not slow"`.
