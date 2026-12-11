@@ -1,4 +1,3 @@
-# Phase 0 stub — services expanded in phase 5.
 services:
   assistant:
     build: .
@@ -10,13 +9,18 @@ services:
       - ${KNOWLEDGE_DOCS_DIR:-./document/sample_docs}:/corpus:ro
       - ./data/index:/app/data/index
       - ./keys.yaml:/app/keys.yaml:ro
+      - ./data/logs:/app/data/logs
     environment:
       KNOWLEDGE_DOCS_DIR: /corpus
       INDEX_DIR: /app/data/index
       KEYS_YAML_PATH: /app/keys.yaml
+      AUDIT_LOG_PATH: /app/data/logs/audit.jsonl
+      OLLAMA_BASE_URL: http://ollama:11434
     depends_on:
       ollama:
         condition: service_started
+    command: >
+      sh -c "ska build-index --docs-dir /corpus --index-dir /app/data/index --chunk-level $${CHUNK_LEVEL:-##} && ska-api"
 
   ollama:
     image: ollama/ollama:latest
