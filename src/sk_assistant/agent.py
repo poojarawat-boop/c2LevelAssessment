@@ -23,6 +23,8 @@ Never mention documents the user may not have access to."""
 class AgentResult:
     answer: str
     citations: list[str]
+    structured_citations: list[dict]
+    answerable: bool
     rewritten_query: str | None = None
     retrieval_count: int = 0
 
@@ -54,11 +56,17 @@ class KnowledgeAgent:
             "citations": [],
         }
         final = self._graph.invoke(state)
+        hits = final["hits"]
+        structured: list[dict] = []
+        if hits and final["answer"] != REFUSAL_TEXT:
+            structured = [self.retrieval.citation_for_chunk(hits[0].chunk)]
         return AgentResult(
             answer=final["answer"],
             citations=final["citations"],
+            structured_citations=structured,
+            answerable=final["answer"] != REFUSAL_TEXT and bool(structured),
             rewritten_query=final["query"] if final["rewrite_used"] else None,
-            retrieval_count=len(final["hits"]),
+            retrieval_count=len(hits),
         )
 
     def _build_graph(self):
@@ -128,10 +136,35 @@ class KnowledgeAgent:
             + "\n\nAnswer with citation, or reply exactly: I don't know"
         )
         raw = self.llm.chat(SYSTEM_PROMPT, user_prompt)
-        if not raw or REFUSAL_TEXT.lower() in raw.lower():
+        if not raw:
+            fallback = self._extractive_answer(state["hits"][0])
+            if fallback is not None:
+                state["answer"], state["citations"] = fallback
+                return state
+            state["answer"] = REFUSAL_TEXT
+            state["citations"] = []
+            return state
+        if REFUSAL_TEXT.lower() in raw.lower():
             state["answer"] = REFUSAL_TEXT
             state["citations"] = []
             return state
         state["answer"] = raw
         state["citations"] = citations[:1]
         return state
+
+    def _extractive_answer(self, hit: SearchHit) -> tuple[str, list[str]] | None:
+        """Grounded fallback when Ollama is down but retrieval is confident."""
+        if hit.score < 1.0:
+            return None
+        lines = [
+            line.strip()
+            for line in hit.chunk.text.splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+        if not lines:
+            return None
+        summary = " ".join(lines[:4])
+        if len(summary) > 450:
+            summary = summary[:447] + "..."
+        label = hit.chunk.citation_label
+        return f"{summary}\n\nSource: {label}", [label]

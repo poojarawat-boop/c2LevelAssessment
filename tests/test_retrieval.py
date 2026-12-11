@@ -45,6 +45,18 @@ def test_hr_can_fetch_leave_section(tmp_path: Path) -> None:
     assert "24 days" in content
 
 
+def test_hr_annual_leave_ranks_leave_policy_chunk(tmp_path: Path) -> None:
+    svc = _service(tmp_path)
+    hits = svc.search_knowledge(
+        TEAM_HR,
+        "How many days of annual leave do employees get?",
+        limit=3,
+    )
+    assert hits
+    assert hits[0].chunk.doc_id == "hr-leave-policy"
+    assert "24 days" in hits[0].chunk.text
+
+
 def test_cross_team_search_no_hr_chunks(tmp_path: Path) -> None:
     svc = _service(tmp_path)
     hits = svc.search_knowledge(TEAM_FINANCE, "salary bands annual leave", limit=10)

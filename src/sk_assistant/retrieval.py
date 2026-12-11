@@ -8,6 +8,7 @@ from sk_assistant.acl import caller_may_access_doc
 from sk_assistant.chunking import slugify
 from sk_assistant.index_store import ChunkIndex
 from sk_assistant.messages import NOT_FOUND_MESSAGE
+from sk_assistant.citations import chunk_to_citation, section_title_clean
 from sk_assistant.models import DocumentMeta, SectionChunk
 
 
@@ -55,6 +56,55 @@ class RetrievalService:
             SourceSummary(doc_id=d.doc_id, title=d.title, team=d.team, version=d.version)
             for d in visible
         ]
+
+    def document_meta(self, doc_id: str) -> DocumentMeta | None:
+        self._ensure_loaded()
+        assert self._documents is not None
+        for doc in self._documents:
+            if doc.doc_id == doc_id:
+                return doc
+        return None
+
+    def citation_for_chunk(self, chunk: SectionChunk) -> dict:
+        return chunk_to_citation(chunk, self.document_meta(chunk.doc_id))
+
+    def list_source_catalog(self, caller_team: str) -> list[dict]:
+        """Documents visible to team with section index (for list_sources / demo)."""
+        self._ensure_loaded()
+        assert self._chunks is not None
+        summaries = self.list_sources(caller_team)
+        seen: dict[str, set[str]] = {}
+        section_map: dict[str, list[dict]] = {}
+        for chunk in self._chunks:
+            if not caller_may_access_doc(caller_team, chunk.team):
+                continue
+            seen.setdefault(chunk.doc_id, set())
+            if chunk.section_slug in seen[chunk.doc_id]:
+                continue
+            seen[chunk.doc_id].add(chunk.section_slug)
+            section_map.setdefault(chunk.doc_id, []).append(
+                {
+                    "section_id": chunk.section_slug,
+                    "section_title": section_title_clean(chunk.section_heading),
+                }
+            )
+        catalog: list[dict] = []
+        for summary in summaries:
+            doc = self.document_meta(summary.doc_id)
+            sections = sorted(
+                section_map.get(summary.doc_id, []),
+                key=lambda item: item["section_id"],
+            )
+            catalog.append(
+                {
+                    "doc_id": summary.doc_id,
+                    "title": summary.title,
+                    "version": summary.version,
+                    "date": doc.doc_date.isoformat() if doc and doc.doc_date else None,
+                    "sections": sections,
+                }
+            )
+        return catalog
 
     def get_document_section(
         self,
@@ -141,6 +191,7 @@ class RetrievalService:
         terms = _tokenize(query)
         if not terms:
             return []
+        query_lower = query.lower()
         scored: list[SearchHit] = []
         for chunk in self._chunks:
             if chunk.chunk_id not in allowed_ids:
@@ -151,8 +202,14 @@ class RetrievalService:
             overlap = sum(text_terms.count(t) for t in terms)
             if overlap == 0:
                 continue
-            idf_sum = sum(1.0 for t in terms if t in text_terms)
-            score = overlap + 0.1 * idf_sum
+            # Normalize by chunk size so huge FAQ sections do not always win.
+            score = overlap / (len(text_terms) ** 0.5)
+            heading_terms = set(_tokenize(chunk.section_heading))
+            score += 4.0 * sum(1 for t in terms if t in heading_terms)
+            for idx in range(len(terms) - 1):
+                phrase = f"{terms[idx]} {terms[idx + 1]}"
+                if len(phrase) > 5 and phrase in query_lower and phrase in chunk.text.lower():
+                    score += 6.0
             scored.append(SearchHit(chunk=chunk, score=score))
         scored.sort(key=lambda h: h.score, reverse=True)
         return scored[:fetch_k]
@@ -160,6 +217,9 @@ class RetrievalService:
     def _rerank(self, query: str, hits: list[SearchHit]) -> list[SearchHit]:
         if len(hits) <= 1:
             return hits
+        # Keyword-only indexes (--no-embed): skip cross-encoder download.
+        if not (self._index.index_dir / "chroma").is_dir():
+            return sorted(hits, key=lambda h: h.score, reverse=True)
         try:
             if self._reranker is None:
                 from sentence_transformers import CrossEncoder

@@ -24,7 +24,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default=os.getenv("EVAL_BASE_URL", "http://127.0.0.1:8000"))
     parser.add_argument("--qa-path", type=Path, required=True)
-    parser.add_argument("--report", type=Path, default=Path("data/eval/report.md"))
+    parser.add_argument("--report", type=Path, default=Path("eval-output/report.md"))
     args = parser.parse_args()
 
     cases = load_cases(args.qa_path)

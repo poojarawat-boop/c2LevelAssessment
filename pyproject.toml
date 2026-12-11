@@ -33,6 +33,7 @@ dev = [
 [project.scripts]
 ska = "sk_assistant.cli:main"
 ska-api = "sk_assistant.api_run:main"
+ska-serve = "sk_assistant.api_run:main"
 ska-mcp = "sk_assistant.mcp_server:main"
 
 [tool.setuptools.packages.find]

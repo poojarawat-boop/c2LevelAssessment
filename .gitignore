@@ -37,6 +37,8 @@ audit.jsonl
 data/eval/
 docs/EVALUATION_REPORT.md
 eval_results/
+eval-output/
+demo-output/
 
 # IDE and OS
 .idea/

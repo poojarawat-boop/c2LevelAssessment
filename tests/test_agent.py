@@ -18,6 +18,11 @@ class StubLLM(OllamaClient):
         return "9:30 to 18:00 Source: Office Hours, Office Hours"
 
 
+class EmptyLLM(OllamaClient):
+    def chat(self, system: str, user: str) -> str:
+        return ""
+
+
 def test_agent_returns_cited_answer(tmp_path: Path) -> None:
     docs, chunks = build_chunks_from_dir(FIXTURES, chunk_level="##")
     store = ChunkIndex(tmp_path / "idx")
@@ -27,3 +32,15 @@ def test_agent_returns_cited_answer(tmp_path: Path) -> None:
     result = agent.ask("general", "What are the office hours?")
     assert "9:30" in result.answer
     assert result.citations
+
+
+def test_agent_extractive_fallback_when_llm_unavailable(tmp_path: Path) -> None:
+    docs, chunks = build_chunks_from_dir(FIXTURES, chunk_level="##")
+    store = ChunkIndex(tmp_path / "idx")
+    store.save(docs, chunks)
+    retrieval = RetrievalService(store, "unused", "unused")
+    agent = KnowledgeAgent(retrieval, EmptyLLM("", ""))
+    result = agent.ask("general", "What are the office hours?")
+    assert "9:30" in result.answer
+    assert result.citations
+    assert "Source:" in result.answer

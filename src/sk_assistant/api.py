@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from sk_assistant.app_context import get_agent, get_audit_logger, get_key_registry, get_retrieval_service
+from sk_assistant.citations import mcp_search_result
 from sk_assistant.constants import REFUSAL_TEXT
 from sk_assistant.keys import KeyAuthError, KeyRegistry
 from sk_assistant.messages import NOT_FOUND_MESSAGE
@@ -21,12 +22,14 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str
-    citations: list[str] = Field(default_factory=list)
+    answerable: bool = False
+    citations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1)
     limit: int = Field(default=5, ge=1, le=20)
+    mcp_format: bool = Field(default=False)
 
 
 def resolve_team(
@@ -44,23 +47,59 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/healthz")
+def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def _is_catalog_question(question: str) -> bool:
+    text = question.lower()
+    patterns = (
+        "what documents can i search",
+        "which documents can i search",
+        "what documents are available",
+        "what can i search",
+        "what sources",
+        "which sources",
+    )
+    return any(p in text for p in patterns)
+
+
 @app.post("/ask", response_model=AskResponse)
 def ask(
     body: AskRequest,
     team: str = Depends(resolve_team),
 ) -> AskResponse:
     audit = get_audit_logger()
-    agent = get_agent()
+    retrieval = get_retrieval_service()
     try:
+        if _is_catalog_question(body.question):
+            catalog = retrieval.list_source_catalog(team)
+            listing = "; ".join(f"{item['title']} (v{item['version']})" for item in catalog)
+            answer = f"You can search these documents: {listing}."
+            audit.log_call(
+                team=team,
+                tool="ask",
+                query=body.question,
+                outcome="catalog",
+                extra={"count": len(catalog)},
+            )
+            return AskResponse(answer=answer, answerable=False, citations=[])
+
+        agent = get_agent()
         result = agent.ask(team, body.question)
         audit.log_call(
             team=team,
             tool="ask",
             query=body.question,
-            outcome="answered" if result.answer != REFUSAL_TEXT else "refused",
-            extra={"citations": result.citations},
+            outcome="answered" if result.answerable else "refused",
+            extra={"citations": result.structured_citations},
         )
-        return AskResponse(answer=result.answer, citations=result.citations)
+        return AskResponse(
+            answer=result.answer,
+            answerable=result.answerable,
+            citations=result.structured_citations,
+        )
     except Exception:
         audit.log_call(team=team, tool="ask", query=body.question, outcome="error")
         raise
@@ -81,6 +120,16 @@ def search_knowledge(
         outcome="success",
         extra={"count": len(hits)},
     )
+    if body.mcp_format:
+        results = [
+            mcp_search_result(
+                h.chunk,
+                retrieval.document_meta(h.chunk.doc_id),
+            )
+            for h in hits
+        ]
+        return {"found": bool(results), "message": None, "results": results}
+
     return {
         "results": [
             {
@@ -97,18 +146,22 @@ def search_knowledge(
     }
 
 
-@app.get("/tools/list_sources")
-def list_sources(team: str = Depends(resolve_team)) -> dict[str, Any]:
+def _list_sources_response(team: str) -> dict[str, Any]:
     audit = get_audit_logger()
     retrieval = get_retrieval_service()
-    sources = retrieval.list_sources(team)
+    catalog = retrieval.list_source_catalog(team)
     audit.log_call(team=team, tool="list_sources", query="", outcome="success")
-    return {
-        "sources": [
-            {"doc_id": s.doc_id, "title": s.title, "team": s.team, "version": s.version}
-            for s in sources
-        ]
-    }
+    return {"sources": catalog}
+
+
+@app.get("/sources")
+def sources(team: str = Depends(resolve_team)) -> dict[str, Any]:
+    return _list_sources_response(team)
+
+
+@app.get("/tools/list_sources")
+def list_sources(team: str = Depends(resolve_team)) -> dict[str, Any]:
+    return _list_sources_response(team)
 
 
 class GetSectionRequest(BaseModel):
