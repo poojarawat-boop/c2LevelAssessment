@@ -1,6 +1,6 @@
 # Secure Knowledge Assistant — Work Plan
 
-**Status:** Awaiting approval (Stage 3)  
+**Status:** Phase 0 complete — awaiting continue for Phase 1  
 **Submit date (brief):** 10 Dec 2026  
 **Last updated:** 2026-12-11
 
@@ -276,7 +276,7 @@ If LLM-as-judge used for fuzzy answers, document model and include ≥3 samples 
 
 | Phase | Status | Tag | Notes |
 |-------|--------|-----|-------|
-| 0 | Not started | | |
+| 0 | Complete | `phase-0-complete` | Skeleton, config, keys, audit, pytest |
 | 1 | Not started | | |
 | 2 | Not started | | |
 | 3 | Not started | | |

@@ -15,9 +15,11 @@ See [docs/WORK_PLAN.md](docs/WORK_PLAN.md) for phased delivery. Phase 0 provides
 ## Quick start (development)
 
 ```bash
+# If python3 -m venv fails, use: curl -LsSf https://astral.sh/uv/install.sh | sh && uv venv .venv
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+# Or: uv pip install -e ".[dev]"
 cp keys.yaml.example keys.yaml
 cp .env.example .env
 # Edit .env: KNOWLEDGE_DOCS_DIR to your local sample_docs path
